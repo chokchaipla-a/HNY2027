@@ -247,22 +247,48 @@ const api = {
 
 /* ---------- หน้าต่างการ์ด ---------- */
 let current = null;
-const pageUrl = () => location.href.split(/[?#]/)[0];
+const HINT = 'บันทึกไม่ได้ให้แตะค้างที่ภาพ · ปุ่ม LINE และ Facebook ส่งเป็นรูปภาพ';
+const isPhone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+const canShareFile = file => !!(navigator.canShare && navigator.canShare({ files: [file] }));
+const hint = text => { $('#mhint').textContent = text; };
 async function openCard(card) {
   const canvas = document.createElement('canvas');
   await draw(canvas, card);
   const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', .92));
   if (current) URL.revokeObjectURL(current.url);
-  current = { url: URL.createObjectURL(blob), file: new File([blob], 'HNY2570.jpg', { type: 'image/jpeg' }) };
+  current = { canvas, url: URL.createObjectURL(blob), file: new File([blob], 'HNY2570.jpg', { type: 'image/jpeg' }) };
   $('#mimg').src = current.url;
   $('#dl').href = current.url; $('#dl').download = 'HNY2570.jpg';
-  const link = card.id && API ? `${pageUrl()}?card=${encodeURIComponent(card.id)}` : pageUrl();
-  $('#line').href = 'https://social-plugins.line.me/lineit/share?url=' + encodeURIComponent(link);
-  $('#fb').href = 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(link);
-  $('#share').hidden = !(navigator.canShare && navigator.canShare({ files: [current.file] }));
+  $('#share').hidden = !canShareFile(current.file);
+  hint(HINT);
   $('#modal').hidden = false;
 }
-$('#share').onclick = () => navigator.share({ files: [current.file], title: 'สวัสดีปีใหม่ 2570' }).catch(() => {});
+// ส่งเฉพาะไฟล์ภาพ (ไม่แนบข้อความหรือลิงก์ เพราะบางแอปจะส่งแต่ข้อความ)
+const shareFile = () => navigator.share({ files: [current.file] }).catch(e => {
+  if (e.name !== 'AbortError') hint('แชร์ไม่สำเร็จ ให้แตะค้างที่ภาพเพื่อบันทึกหรือส่งต่อ');
+});
+// คอมพิวเตอร์: คัดลอกภาพไว้ให้กดวาง ถ้าคัดลอกไม่ได้ให้บันทึกไฟล์แทน
+async function copyImage() {
+  try {
+    const png = new Promise(r => current.canvas.toBlob(r, 'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    return true;
+  } catch (e) { $('#dl').click(); return false; }
+}
+async function shareTo(app) {
+  if (isPhone) {
+    if (!canShareFile(current.file)) return hint('เบราว์เซอร์นี้แชร์รูปไม่ได้ ให้แตะค้างที่ภาพ หรือเปิดเว็บด้วย Chrome / Safari');
+    hint(`เลือก ${app} ในเมนูแชร์`);
+    return shareFile();
+  }
+  const copied = await copyImage();
+  hint(copied ? `คัดลอกรูปแล้ว เปิด${app === 'LINE' ? 'แชต LINE' : 'ช่องโพสต์ Facebook'} แล้วกด Ctrl+V`
+    : `บันทึกรูปแล้ว แนบไฟล์ HNY2570.jpg ใน ${app}`);
+  if (app === 'Facebook') window.open('https://www.facebook.com/', '_blank', 'noopener');
+}
+$('#share').onclick = shareFile;
+$('#line').onclick = () => shareTo('LINE');
+$('#fb').onclick = () => shareTo('Facebook');
 $('#close').onclick = () => { $('#modal').hidden = true; };
 
 /* ---------- แท็บ ---------- */
@@ -384,13 +410,29 @@ function step(id) {
   $$('.steps button').forEach(b => b.classList.toggle('on', b.dataset.step === id));
 }
 $$('.steps button').forEach(b => b.onclick = () => step(b.dataset.step));
+// ถามยืนยันเมื่อไม่ได้ติ๊กยินยอม: true = ยินยอม, false = ไม่ยินยอม, null = ยกเลิก
+function askConsent() {
+  const box = $('#confirm');
+  box.hidden = false;
+  return new Promise(done => {
+    const end = v => { box.hidden = true; box.onclick = null; removeEventListener('keydown', esc); done(v); };
+    const esc = e => { if (e.key === 'Escape') end(null); };
+    box.onclick = e => { if (e.target.id === 'yes') end(true); else if (e.target.id === 'no') end(false); else if (e.target === box) end(null); };
+    addEventListener('keydown', esc);
+  });
+}
 $('#send').onclick = async () => {
   const name = state.name.trim(), wish = state.wish.trim(), msg = $('#msg');
   msg.textContent = '';
   if (!wish) { step('s2'); msg.textContent = 'กรุณาใส่คำอวยพร'; return; }
   if (!name) { step('s3'); msg.textContent = 'กรุณาใส่ชื่อของคุณ'; $('#name').focus(); return; }
   const card = { ...state, name, wish };
-  const consent = $('#consent').checked;
+  let consent = $('#consent').checked;
+  if (!consent) {
+    consent = await askConsent();
+    if (consent === null) return;
+    $('#consent').checked = consent;
+  }
   const btn = $('#send');
   btn.disabled = true; btn.textContent = 'กำลังส่งต่อ…';
   try {
