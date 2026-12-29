@@ -100,10 +100,18 @@
     <div class="actions">
       <a id="dl" class="btn gold-btn">บันทึกภาพ</a>
       <button id="share" class="btn">แชร์ภาพ</button>
-      <a id="line" class="btn line" target="_blank" rel="noopener">LINE</a>
-      <a id="fb" class="btn fb" target="_blank" rel="noopener">Facebook</a>
+      <button id="line" class="btn line">LINE</button>
+      <button id="fb" class="btn fb">Facebook</button>
     </div>
-    <p class="hint">บันทึกไม่ได้ให้แตะค้างที่ภาพ · ปุ่ม LINE และ Facebook ส่งเป็นลิงก์</p>
+    <p id="mhint" class="hint" role="status"></p>
+  </div>
+</div>
+
+<div id="confirm" class="overlay" hidden>
+  <div class="confirm-box" role="dialog" aria-modal="true" aria-labelledby="confirmText">
+    <p id="confirmText">ยืนยันไม่แสดงชื่อเต็มบนการ์ดอวยพร</p>
+    <button id="yes" class="btn gold-btn">ยินยอม</button>
+    <button id="no" class="btn">ยืนยันไม่ยินยอม</button>
   </div>
 </div>
 
